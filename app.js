@@ -1,6 +1,6 @@
 import {
   countChoices, parseCount, imageUrl, bestKey, mosaicSize, isCorrect, normalizeAnswer, pickRound,
-  mediaKind, animatedImageType, youtubeThumbnail, topicCategory, filterTopics, CATEGORIES,
+  mediaKind, animatedImageType, youtubeThumbnail, youtubeWatchUrl, topicCategory, filterTopics, CATEGORIES,
 } from './lib/quiz.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -47,11 +47,8 @@ function loadYouTubeApi() {
   return youtubeApi;
 }
 
-function skipBrokenSong() {
-  if (round?.media?.kind !== 'youtube' || round.revealed) return;
-  round.media.stop();
-  round.items.splice(round.index, 1);
-  loadCurrent();
+function markCurrentSongUnplayable() {
+  if (round?.media?.kind === 'youtube') round.media.markUnplayable();
 }
 
 function createPlayer() {
@@ -63,7 +60,7 @@ function createPlayer() {
         onStateChange: (e) => {
           if (e.data === YT.PlayerState.PLAYING) settleWaiter();
         },
-        onError: skipBrokenSong,
+        onError: markCurrentSongUnplayable,
       },
     });
   });
@@ -127,14 +124,15 @@ function youtubeMedia(item) {
   };
   const media = {
     kind: 'youtube',
+    unplayable: false,
     start() {
       tube.ready = getPlayer().then(
         (p) => cueSong(p, item).catch((e) => {
-          if (!(e instanceof Superseded) && isCurrent()) skipBrokenSong();
+          if (!(e instanceof Superseded) && isCurrent()) media.markUnplayable();
           throw e;
         }),
         (e) => {
-          if (isCurrent()) goHome('YouTube를 불러오지 못했습니다.');
+          if (isCurrent()) media.markUnplayable();
           throw e;
         },
       );
@@ -143,12 +141,21 @@ function youtubeMedia(item) {
     stop() {
       clearTimeout(tube.clipTimer);
       cancelWaiter();
-      $('tube').classList.remove('playing', 'revealed');
+      $('tube').classList.remove('playing', 'revealed', 'unplayable');
       player?.stopVideo();
+    },
+    markUnplayable() {
+      media.unplayable = true;
+      clearTimeout(tube.clipTimer);
+      cancelWaiter();
+      player?.stopVideo();
+      $('watch-link').href = $('watch-link').textContent = youtubeWatchUrl(item);
+      $('tube').classList.remove('playing');
+      $('tube').classList.add('unplayable');
     },
     async play(seconds) {
       const p = await ready();
-      if (!p || round.revealed) return;
+      if (!p || round.revealed || media.unplayable) return;
       clearTimeout(tube.clipTimer);
       p.pauseVideo();
       p.seekTo(item.start, true);
@@ -157,7 +164,7 @@ function youtubeMedia(item) {
       try {
         await waitForPlaying(() => p.playVideo());
       } catch (e) {
-        if (!(e instanceof Superseded) && isCurrent()) $('tube').classList.remove('playing');
+        if (!(e instanceof Superseded) && isCurrent()) media.markUnplayable();
         return;
       }
       if (!isCurrent() || round.revealed) return;
@@ -168,7 +175,7 @@ function youtubeMedia(item) {
     },
     async reveal() {
       const p = await ready();
-      if (!p) return;
+      if (!p || media.unplayable) return;
       clearTimeout(tube.clipTimer);
       cancelWaiter();
       $('tube').classList.remove('playing');
@@ -515,7 +522,7 @@ async function loadCurrent() {
   }
   if (round !== r) return;
   if (r.items.length === 0) {
-    goHome(isTube(r.topic) ? '노래를 재생하지 못했습니다.' : '이미지를 불러오지 못했습니다.');
+    goHome('이미지를 불러오지 못했습니다.');
     return;
   }
   if (r.index >= r.items.length) {
