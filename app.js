@@ -1,6 +1,6 @@
 import {
   countChoices, parseCount, imageUrl, bestKey, mosaicSize, isCorrect, normalizeAnswer, pickRound,
-  mediaKind, animatedImageType, youtubeThumbnail,
+  mediaKind, animatedImageType, youtubeThumbnail, topicCategory,
 } from './lib/quiz.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +13,7 @@ function el(tag, props = {}, ...children) {
 export const state = { index: null };
 
 const isTube = (topic) => topic.kind === 'youtube';
+const categorizedName = (topic) => `[${topicCategory(topic)}] ${topic.name}`;
 const unitLabel = (topic) => (isTube(topic) ? `노래 ${topic.images.length}곡` : `이미지 ${topic.images.length}장`);
 
 function itemUrl(topic, item) {
@@ -326,7 +327,7 @@ function renderTopics() {
     const card = el('button', { type: 'button', className: 'topic' },
       thumbnail,
       el('span', { className: 'info' },
-        el('span', { className: 'name', textContent: topic.name }),
+        el('span', { className: 'name', textContent: categorizedName(topic) }),
         el('span', { className: 'meta', textContent: unitLabel(topic) })));
     card.addEventListener('click', () => openSetup(topic));
     return card;
@@ -370,7 +371,7 @@ function openSetup(topic) {
   Object.assign(setup, { topic, choice: initial });
   Object.assign($('setup-value'), { max: total, value: custom });
   $('setup-thumb').replaceChildren(topicThumbnail(topic));
-  $('setup-name').textContent = topic.name;
+  $('setup-name').textContent = categorizedName(topic);
   $('setup-total').textContent = unitLabel(topic);
   $('setup-range').textContent = `직접 입력 (1~${total})`;
   $('setup-counts').replaceChildren(

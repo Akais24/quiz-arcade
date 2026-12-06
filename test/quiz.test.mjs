@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS, POINTS, DEFAULT_COUNTS, countChoices, parseCount, parseFileName, isCorrect, mosaicSize, pickRound, imageUrl, bestKey,
-  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail,
-} from '../lib/quiz.mjs';
+  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail, topicCategory } from '../lib/quiz.mjs';
 
 test('parseFileName splits aliases, drops # suffix, trims, and rejects unsupported extensions', () => {
   assert.deepEqual(parseFileName('고양이,냥이, cat.jpg'), ['고양이', '냥이', 'cat']);
@@ -66,7 +65,7 @@ test('imageUrl encodes each path segment', () => {
 });
 
 test('bestKey uses topic and count', () => {
-  assert.equal(bestKey('동물', 10), 'pixel-quiz:best:동물:10');
+  assert.equal(bestKey('동물', 10), 'quiz-arcade:best:동물:10');
 });
 
 test('parseFileName accepts video and APNG files', () => {
@@ -143,4 +142,9 @@ test('parseSongLine takes the start from a t= link parameter when no start is wr
   assert.equal(parseSongLine('A | https://www.youtube.com/watch?v=x55nuYHo4D0&t=30s | 5').start, 5);
   assert.equal(parseSongLine('A | https://youtu.be/_Ag9J8cBADQ?t=12').file, '_Ag9J8cBADQ@12');
   assert.ok(parseSongLine('A | https://youtu.be/_Ag9J8cBADQ?t=abc').error);
+});
+
+test('topicCategory names the quiz kind shown before a topic name', () => {
+  assert.equal(topicCategory({ name: '동물' }), '픽셀 퀴즈');
+  assert.equal(topicCategory({ name: '노래', kind: 'youtube' }), '1초 퀴즈');
 });
