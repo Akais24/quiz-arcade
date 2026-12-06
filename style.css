@@ -53,8 +53,7 @@ h1 { font-size: 18px; font-weight: 600; color: var(--muted); margin: 4px 0 16px;
   display: flex; flex-direction: column; text-align: left;
   background: var(--panel); border: 0; border-radius: 10px; overflow: hidden; padding: 0;
 }
-.topic canvas, .topic img, .topic video { width: 100%; aspect-ratio: 1; display: block; object-fit: cover; background: var(--chip); }
-.topic canvas { image-rendering: pixelated; }
+.topic img, .topic video { width: 100%; aspect-ratio: 1; display: block; object-fit: cover; background: var(--chip); }
 .topic .info { padding: 8px 10px 10px; display: grid; gap: 2px; }
 .topic .name { font-weight: 700; }
 .topic .meta { font-size: 13px; color: var(--muted); }
@@ -68,7 +67,6 @@ h1 { font-size: 18px; font-weight: 600; color: var(--muted); margin: 4px 0 16px;
 .seg button[aria-checked="true"] small { color: #fff; }
 .setup-banner { position: relative; height: 180px; background: var(--chip); }
 .setup-thumb > * { display: block; width: 100%; height: 180px; object-fit: cover; }
-.setup-thumb canvas { image-rendering: pixelated; }
 .setup-heading { position: absolute; inset: auto 0 0; padding: 32px 16px 12px; background: linear-gradient(transparent, rgb(0 0 0 / .72)); color: #fff; }
 .setup-name { margin: 0; font-size: 20px; font-weight: 800; }
 .setup-total { margin: 0; font-size: 12px; color: rgb(255 255 255 / .8); }

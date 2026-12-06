@@ -51,13 +51,45 @@ function makeTopics(spec) {
 
 const byName = (index, name) => index.topics.find((t) => t.name === name);
 
-test('topics without quiz.json get the default levels, points and counts', () => {
-  const { index } = buildIndex(makeTree());
-  const t = index.topics[0];
+test('quiz.json without levels, points or counts gets the defaults', () => {
+  const { index, errors } = buildIndex(makeTopics({ 기본: { 'a.jpg': '', '표지.png': '', 'quiz.json': '{"cover":"표지.png"}' } }));
+  const t = byName(index, '기본');
   assert.deepEqual(t.levels, [4, 6, 8, 12, 16, 24, 32, 0]);
   assert.deepEqual(t.points, [100, 80, 65, 50, 35, 20, 10, 5]);
   assert.deepEqual(t.counts, [10, 20, 30, 50]);
-  assert.equal(t.cover, null);
+  assert.deepEqual(errors, []);
+});
+
+test('every topic must name a cover image in quiz.json', () => {
+  const { errors } = buildIndex(makeTopics({
+    없음: { 'a.jpg': '' },
+    빠짐: { 'b.jpg': '', 'quiz.json': '{"counts":[5]}' },
+    널: { 'c.jpg': '', 'quiz.json': '{"cover":null}' },
+    없는파일: { 'd.jpg': '', 'quiz.json': '{"cover":"표지.png"}' },
+    이미지아님: { 'e.jpg': '', 'notes.txt': '', 'quiz.json': '{"cover":"notes.txt"}' },
+    깨짐: { 'f.jpg': '', 'quiz.json': '{oops' },
+    객체아님: { 'g.jpg': '', 'quiz.json': 'null' },
+  }));
+  const about = (name) => errors.filter((e) => e.startsWith(`${name}/`));
+  for (const name of ['없음', '빠짐', '널', '없는파일', '이미지아님', '깨짐', '객체아님']) {
+    assert.equal(about(name).length, 1, name);
+  }
+  assert.match(about('없음')[0], /파일이 없습니다/);
+  assert.match(about('빠짐')[0], /cover로 표지/);
+  assert.match(about('없는파일')[0], /표지\.png/);
+});
+
+test('build-index exits with an error and writes no index when a cover is missing', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-cli-'));
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  fs.mkdirSync(path.join(dir, 'datasets', '표지없음'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'datasets', '표지없음', 'a.jpg'), '');
+  fs.cpSync(new URL('../scripts/build-index.mjs', import.meta.url), path.join(dir, 'scripts', 'build-index.mjs'));
+  fs.cpSync(new URL('../lib/', import.meta.url), path.join(dir, 'lib'), { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(dir, 'scripts', 'build-index.mjs')], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /표지없음\/quiz\.json/);
+  assert.equal(fs.existsSync(path.join(dir, 'datasets', 'index.json')), false);
 });
 
 test('quiz.json sets levels, points, counts and cover; the cover leaves the quiz', () => {
@@ -79,42 +111,36 @@ test('quiz.json sets levels, points, counts and cover; the cover leaves the quiz
 
 test('invalid quiz.json fields fall back to defaults with warnings', () => {
   const { index, warnings } = buildIndex(makeTopics({
-    A: { 'a.jpg': '', 'quiz.json': '{"levels":[8,4],"points":[1,2],"counts":[0],"cover":"없음.png"}' },
-    B: { 'b.jpg': '', 'quiz.json': '{oops' },
+    A: { 'a.jpg': '', '표지.png': '', 'quiz.json': '{"levels":[8,4],"points":[1,2],"counts":[0],"cover":"표지.png"}' },
     C: { '표지.png': '', 'quiz.json': '{"cover":"표지.png"}' },
-    D: { 'd.jpg': '', 'quiz.json': '{"levels":[4,0]}' },
-    F: { 'f.jpg': '', 'quiz.json': 'null' },
-    E: { 'e.jpg': '', 'notes.txt': '', 'quiz.json': '{"levels":[4,0,8],"points":[9,5,1],"cover":"notes.txt"}' },
+    D: { 'd.jpg': '', '표지.png': '', 'quiz.json': '{"levels":[4,0],"cover":"표지.png"}' },
+    E: { 'e.jpg': '', '표지.png': '', 'quiz.json': '{"levels":[4,0,8],"points":[9,5,1],"cover":"표지.png"}' },
   }));
-  for (const name of ['A', 'B', 'D', 'E', 'F']) {
+  for (const name of ['A', 'D', 'E']) {
     const t = byName(index, name);
     assert.deepEqual(t.levels, [4, 6, 8, 12, 16, 24, 32, 0], name);
     assert.deepEqual(t.points, [100, 80, 65, 50, 35, 20, 10, 5], name);
     assert.deepEqual(t.counts, [10, 20, 30, 50], name);
-    assert.equal(t.cover, null, name);
   }
   assert.equal(byName(index, 'C'), undefined);
-  assert.equal(warnings.filter((w) => w.startsWith('A/')).length, 3);
-  assert.equal(warnings.filter((w) => w.startsWith('B/')).length, 1);
+  assert.equal(warnings.filter((w) => w.startsWith('A/')).length, 2);
   assert.equal(warnings.filter((w) => w.startsWith('D/')).length, 1);
-  assert.equal(warnings.filter((w) => w.startsWith('E/')).length, 2);
-  assert.equal(warnings.filter((w) => w.startsWith('F/')).length, 1);
+  assert.equal(warnings.filter((w) => w.startsWith('E/')).length, 1);
 });
 
-test('quiz.json warnings name the actual problem; null cover means no cover; counts are sorted and unique', () => {
+test('quiz.json warnings name the actual problem; counts are sorted and unique', () => {
   const { index, warnings } = buildIndex(makeTopics({
     순서: { 'a.jpg': '', 'quiz.json': '{"levels":[8,4],"points":[1,2]}' },
     짝: { 'b.jpg': '', 'quiz.json': '{"levels":[4,0]}' },
     길이: { 'c.jpg': '', 'quiz.json': '{"levels":[4,0],"points":[1]}' },
-    표지없음: { 'd.jpg': '', 'quiz.json': '{"cover":null,"counts":[30,10,10]}' },
+    정렬: { 'd.jpg': '', 'quiz.json': '{"counts":[30,10,10]}' },
   }));
   const about = (name) => warnings.filter((w) => w.startsWith(`${name}/`));
   assert.match(about('순서')[0], /오름차순/);
   assert.match(about('짝')[0], /함께/);
   assert.match(about('길이')[0], /개수/);
-  assert.deepEqual(about('표지없음'), []);
-  assert.equal(byName(index, '표지없음').cover, null);
-  assert.deepEqual(byName(index, '표지없음').counts, [10, 30]);
+  assert.deepEqual(about('정렬'), []);
+  assert.deepEqual(byName(index, '정렬').counts, [10, 30]);
 });
 
 test('quiz.json counts keep at most four presets', () => {

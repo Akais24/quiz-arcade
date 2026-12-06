@@ -26,18 +26,21 @@ function levelsProblem(levels, points) {
   return null;
 }
 
-function readConfig(dirPath, files, warn) {
+function readConfig(dirPath, files, warn, fail) {
   const config = { levels: LEVELS, points: POINTS, counts: DEFAULT_COUNTS, cover: null };
-  if (!files.includes(CONFIG_FILE)) return config;
+  if (!files.includes(CONFIG_FILE)) {
+    fail('파일이 없습니다. cover로 표지 이미지를 지정해야 합니다');
+    return config;
+  }
   let raw;
   try {
     raw = JSON.parse(fs.readFileSync(path.join(dirPath, CONFIG_FILE), 'utf8').replace(/^\uFEFF/, ''));
   } catch (e) {
-    warn(`JSON을 읽지 못해 기본값을 씁니다 (${e.message})`);
+    fail(`JSON을 읽지 못했습니다 (${e.message})`);
     return config;
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    warn('JSON 객체가 아니어서 기본값을 씁니다');
+    fail('JSON 객체가 아닙니다');
     return config;
   }
   if (raw.levels !== undefined || raw.points !== undefined) {
@@ -60,17 +63,17 @@ function readConfig(dirPath, files, warn) {
       warn('counts 값이 잘못되어 기본값을 씁니다');
     }
   }
-  if (raw.cover != null) {
-    const cover = typeof raw.cover === 'string'
-      && files.find((f) => f.normalize('NFC') === raw.cover.normalize('NFC'));
-    if (cover && mediaKind(cover)) config.cover = cover;
-    else warn(`cover 파일(${raw.cover})이 없거나 이미지가 아니어서 무시합니다`);
-  }
+  const cover = typeof raw.cover === 'string'
+    && files.find((f) => f.normalize('NFC') === raw.cover.normalize('NFC'));
+  if (cover && mediaKind(cover)) config.cover = cover;
+  else if (raw.cover == null) fail('cover로 표지 이미지를 지정해야 합니다');
+  else fail(`cover 파일(${raw.cover})이 없거나 이미지가 아닙니다`);
   return config;
 }
 
 export function buildIndex(root) {
   const warnings = [];
+  const errors = [];
   const topics = [];
   const dirs = fs.readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('.'));
@@ -81,8 +84,8 @@ export function buildIndex(root) {
       .filter((f) => f.isFile() && !f.name.startsWith('.'))
       .map((f) => f.name)
       .sort(byKo);
-    const warn = (text) => warnings.push(`${d.name}/${CONFIG_FILE}: ${text}`.normalize('NFC'));
-    const config = readConfig(path.join(root, d.name), files, warn);
+    const note = (list) => (text) => list.push(`${d.name}/${CONFIG_FILE}: ${text}`.normalize('NFC'));
+    const config = readConfig(path.join(root, d.name), files, note(warnings), note(errors));
     for (const file of files) {
       if (file === config.cover) continue;
       const answers = parseFileName(file);
@@ -97,7 +100,7 @@ export function buildIndex(root) {
   }
 
   topics.sort((a, b) => byKo(a.name, b.name));
-  return { index: { topics }, warnings };
+  return { index: { topics }, warnings, errors };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -106,7 +109,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`datasets 폴더가 없습니다: ${root}`);
     process.exit(1);
   }
-  const { index, warnings } = buildIndex(root);
+  const { index, warnings, errors } = buildIndex(root);
+  for (const e of errors) console.error(`오류: ${e}`);
+  if (errors.length > 0) process.exit(1);
   fs.writeFileSync(path.join(root, 'index.json'), `${JSON.stringify(index, null, 2)}\n`);
   for (const t of index.topics) console.log(`${t.name}: ${t.images.length}`);
   for (const w of warnings) console.warn(`경고: ${w}`);

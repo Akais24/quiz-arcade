@@ -74,11 +74,17 @@ function drawAll() {
     },
   };
 
-  return Object.fromEntries(Object.entries(scenes).map(([file, draw]) => {
+  const canvases = Object.fromEntries(Object.entries(scenes).map(([file, draw]) => {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     draw(c.getContext('2d'));
-    return [file, c.toDataURL('image/png')];
+    return [file, c];
   }));
+  const cover = document.createElement('canvas'); cover.width = H; cover.height = H;
+  Object.values(canvases).slice(0, 4).forEach((c, i) => {
+    cover.getContext('2d').drawImage(c, (W - H) / 2, 0, H, H, (i % 2) * (H / 2), Math.floor(i / 2) * (H / 2), H / 2, H / 2);
+  });
+  canvases['표지.png'] = cover;
+  return Object.fromEntries(Object.entries(canvases).map(([file, c]) => [file, c.toDataURL('image/png')]));
 }
 
 function animatedScenes() {
@@ -189,6 +195,15 @@ const page = await browser.newPage();
 const images = await page.evaluate(drawAll);
 
 fs.mkdirSync(ANIMATED_OUT, { recursive: true });
+const animatedCover = await page.evaluate(({ src }) => {
+  const c = Object.assign(document.createElement('canvas'), { width: 360, height: 360 });
+  const g = c.getContext('2d');
+  g.translate(-60, 0);
+  new Function(`return (${src})()`)().pinwheel(g, 0);
+  return c.toDataURL('image/png');
+}, { src: animatedScenes.toString() });
+fs.writeFileSync(new URL('표지.png', ANIMATED_OUT), Buffer.from(animatedCover.split(',')[1], 'base64'));
+console.log('움직이는 샘플/표지.png');
 writeGif('바람개비,pinwheel.gif', await gifFrames(page, 'pinwheel', 24), 50);
 writeGif('시계,clock.gif', await gifFrames(page, 'clock', 30), 100);
 await recordWebm(page, 'ball', 2.4);

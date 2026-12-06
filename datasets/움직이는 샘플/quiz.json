@@ -1,5 +1,6 @@
 {
   "levels": [4, 8, 16, 0],
   "points": [100, 60, 30, 5],
-  "counts": [3]
+  "counts": [3],
+  "cover": "표지.png"
 }
