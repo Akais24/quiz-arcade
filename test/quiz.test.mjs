@@ -134,3 +134,13 @@ test('parseSongLine skips comments and blanks, flags bad lines', () => {
 test('youtubeThumbnail builds the mqdefault URL', () => {
   assert.equal(youtubeThumbnail('x55nuYHo4D0'), 'https://i.ytimg.com/vi/x55nuYHo4D0/mqdefault.jpg');
 });
+
+test('parseSongLine takes the start from a t= link parameter when no start is written', () => {
+  assert.equal(parseSongLine('A | https://youtu.be/_Ag9J8cBADQ?si=abc&t=12').start, 12);
+  assert.equal(parseSongLine('A | https://www.youtube.com/watch?v=x55nuYHo4D0&t=90s').start, 90);
+  assert.equal(parseSongLine('A | https://www.youtube.com/watch?v=x55nuYHo4D0&t=1m30s').start, 90);
+  assert.equal(parseSongLine('A | https://www.youtube.com/watch?t=1h2m3s&v=x55nuYHo4D0').start, 3723);
+  assert.equal(parseSongLine('A | https://www.youtube.com/watch?v=x55nuYHo4D0&t=30s | 5').start, 5);
+  assert.equal(parseSongLine('A | https://youtu.be/_Ag9J8cBADQ?t=12').file, '_Ag9J8cBADQ@12');
+  assert.ok(parseSongLine('A | https://youtu.be/_Ag9J8cBADQ?t=abc').error);
+});
