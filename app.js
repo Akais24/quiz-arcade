@@ -19,9 +19,18 @@ function itemUrl(topic, item) {
   return item.youtube ? youtubeThumbnail(item.youtube) : imageUrl(topic.dir, item.file);
 }
 
+const YOUTUBE_TIMEOUT_MS = 10000;
+const PLAYING_TIMEOUT_MS = 8000;
 let youtubeApi = null;
+let playerReady = null;
 let player = null;
-const tube = { ready: null, onPlaying: null, clipTimer: 0 };
+const tube = { ready: null, waiter: null, clipTimer: 0 };
+
+class Superseded extends Error {}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
 
 function loadYouTubeApi() {
   youtubeApi ??= new Promise((resolve, reject) => {
@@ -44,35 +53,64 @@ function skipBrokenSong() {
   loadCurrent();
 }
 
-async function getPlayer() {
-  await loadYouTubeApi();
-  player ??= await new Promise((resolve) => {
+function createPlayer() {
+  return new Promise((resolve) => {
     const p = new YT.Player('yt', {
       playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0 },
       events: {
         onReady: () => resolve(p),
         onStateChange: (e) => {
-          if (e.data !== YT.PlayerState.PLAYING) return;
-          const done = tube.onPlaying;
-          tube.onPlaying = null;
-          done?.();
+          if (e.data === YT.PlayerState.PLAYING) settleWaiter();
         },
         onError: skipBrokenSong,
       },
     });
   });
-  return player;
+}
+
+function getPlayer() {
+  playerReady ??= withTimeout(loadYouTubeApi().then(createPlayer), YOUTUBE_TIMEOUT_MS).then(
+    (p) => {
+      player = p;
+      return p;
+    },
+    (e) => {
+      playerReady = null;
+      throw e;
+    },
+  );
+  return playerReady;
+}
+
+function settleWaiter() {
+  const waiter = tube.waiter;
+  tube.waiter = null;
+  waiter?.resolve();
+}
+
+function cancelWaiter() {
+  const waiter = tube.waiter;
+  tube.waiter = null;
+  waiter?.reject(new Superseded());
 }
 
 function waitForPlaying(action) {
-  return new Promise((resolve) => {
-    tube.onPlaying = resolve;
+  cancelWaiter();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (tube.waiter === waiter) tube.waiter = null;
+      reject(new Error('timeout'));
+    }, PLAYING_TIMEOUT_MS);
+    const waiter = {
+      resolve: () => { clearTimeout(timer); resolve(); },
+      reject: (e) => { clearTimeout(timer); reject(e); },
+    };
+    tube.waiter = waiter;
     action();
   });
 }
 
-async function cueSong(item) {
-  const p = await getPlayer();
+async function cueSong(p, item) {
   p.mute();
   await waitForPlaying(() => p.loadVideoById({ videoId: item.youtube, startSeconds: item.start }));
   p.pauseVideo();
@@ -81,21 +119,29 @@ async function cueSong(item) {
 }
 
 function youtubeMedia(item) {
+  const isCurrent = () => round?.media === media;
   const ready = async () => {
     const p = await tube.ready.catch(() => null);
-    return p && round?.media === media ? p : null;
+    return p && isCurrent() ? p : null;
   };
   const media = {
     kind: 'youtube',
     start() {
-      tube.ready = cueSong(item);
-      tube.ready.catch(() => {
-        if (round?.media === media) goHome('YouTube를 불러오지 못했습니다.');
-      });
+      tube.ready = getPlayer().then(
+        (p) => cueSong(p, item).catch((e) => {
+          if (!(e instanceof Superseded) && isCurrent()) skipBrokenSong();
+          throw e;
+        }),
+        (e) => {
+          if (isCurrent()) goHome('YouTube를 불러오지 못했습니다.');
+          throw e;
+        },
+      );
+      tube.ready.catch(() => {});
     },
     stop() {
       clearTimeout(tube.clipTimer);
-      tube.onPlaying = null;
+      cancelWaiter();
       $('tube').classList.remove('playing', 'revealed');
       player?.stopVideo();
     },
@@ -103,10 +149,17 @@ function youtubeMedia(item) {
       const p = await ready();
       if (!p || round.revealed) return;
       clearTimeout(tube.clipTimer);
+      p.pauseVideo();
       p.seekTo(item.start, true);
       p.unMute();
       $('tube').classList.add('playing');
-      await waitForPlaying(() => p.playVideo());
+      try {
+        await waitForPlaying(() => p.playVideo());
+      } catch (e) {
+        if (!(e instanceof Superseded) && isCurrent()) $('tube').classList.remove('playing');
+        return;
+      }
+      if (!isCurrent() || round.revealed) return;
       tube.clipTimer = setTimeout(() => {
         p.pauseVideo();
         $('tube').classList.remove('playing');
@@ -116,6 +169,7 @@ function youtubeMedia(item) {
       const p = await ready();
       if (!p) return;
       clearTimeout(tube.clipTimer);
+      cancelWaiter();
       $('tube').classList.remove('playing');
       $('tube').classList.add('revealed');
       p.seekTo(item.start, true);
