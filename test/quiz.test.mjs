@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS, POINTS, DEFAULT_COUNTS, countChoices, parseCount, parseFileName, isCorrect, mosaicSize, pickRound, imageUrl, bestKey,
-  mediaKind, animatedImageType,
+  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail,
 } from '../lib/quiz.mjs';
 
 test('parseFileName splits aliases, drops # suffix, trims, and rejects unsupported extensions', () => {
@@ -110,4 +110,27 @@ test('parseCount accepts whole numbers from 1 to the image count', () => {
   assert.equal(parseCount(' 6 ', 6), 6);
   assert.equal(parseCount('1', 6), 1);
   for (const bad of ['', '0', '7', '2.5', '-1', 'abc', '1e1']) assert.equal(parseCount(bad, 6), null, bad);
+});
+
+test('parseSongLine reads answers, id or link, and optional start', () => {
+  assert.deepEqual(parseSongLine('Pixel Time, 픽셀 타임 | https://www.youtube.com/watch?v=x55nuYHo4D0&t=30s | 12.5'),
+    { file: 'x55nuYHo4D0@12.5', youtube: 'x55nuYHo4D0', start: 12.5, answers: ['Pixel Time', '픽셀 타임'] });
+  assert.equal(parseSongLine('A | https://youtu.be/_Ag9J8cBADQ?si=abc').youtube, '_Ag9J8cBADQ');
+  assert.equal(parseSongLine('A | https://www.youtube.com/shorts/_Ag9J8cBADQ').youtube, '_Ag9J8cBADQ');
+  assert.equal(parseSongLine('A | https://www.youtube.com/embed/_Ag9J8cBADQ').youtube, '_Ag9J8cBADQ');
+  assert.deepEqual(parseSongLine('A | _Ag9J8cBADQ'), { file: '_Ag9J8cBADQ@0', youtube: '_Ag9J8cBADQ', start: 0, answers: ['A'] });
+});
+
+test('parseSongLine skips comments and blanks, flags bad lines', () => {
+  assert.equal(parseSongLine('# 광고가 붙지 않는 영상만'), null);
+  assert.equal(parseSongLine('   '), null);
+  assert.ok(parseSongLine('No link |').error);
+  assert.ok(parseSongLine(' | _Ag9J8cBADQ').error);
+  assert.ok(parseSongLine('A | _Ag9J8cBADQ | abc').error);
+  assert.ok(parseSongLine('A | _Ag9J8cBADQ | -3').error);
+  assert.equal(parseSongLine('고양이'.normalize('NFD') + ' | _Ag9J8cBADQ').answers[0], '고양이');
+});
+
+test('youtubeThumbnail builds the mqdefault URL', () => {
+  assert.equal(youtubeThumbnail('x55nuYHo4D0'), 'https://i.ytimg.com/vi/x55nuYHo4D0/mqdefault.jpg');
 });
