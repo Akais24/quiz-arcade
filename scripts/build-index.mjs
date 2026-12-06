@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  parseFileName, mediaKind, LEVELS, POINTS, DEFAULT_COUNTS,
+  parseFileName, mediaKind, LEVELS, POINTS, DEFAULT_COUNTS, CLIP_SECONDS, CLIP_POINTS, SONGS_FILE, parseSongLine,
 } from '../lib/quiz.mjs';
 
 const byKo = (a, b) => a.localeCompare(b, 'ko');
@@ -71,6 +71,16 @@ function readConfig(dirPath, files, warn, fail) {
   return config;
 }
 
+function readSongs(dirPath, warn) {
+  const text = fs.readFileSync(path.join(dirPath, SONGS_FILE), 'utf8').replace(/^\uFEFF/, '');
+  const songs = [];
+  for (const song of text.split(/\r?\n/).map(parseSongLine)) {
+    if (song?.error) warn(`정답이나 영상 ID를 읽지 못해 제외했습니다 (${song.error})`);
+    else if (song) songs.push(song);
+  }
+  return songs;
+}
+
 export function buildIndex(root) {
   const warnings = [];
   const errors = [];
@@ -86,6 +96,17 @@ export function buildIndex(root) {
       .sort(byKo);
     const note = (list) => (text) => list.push(`${d.name}/${CONFIG_FILE}: ${text}`.normalize('NFC'));
     const config = readConfig(path.join(root, d.name), files, note(warnings), note(errors));
+    if (files.includes(SONGS_FILE)) {
+      const warnSongs = (text) => warnings.push(`${d.name}/${SONGS_FILE}: ${text}`.normalize('NFC'));
+      const songs = readSongs(path.join(root, d.name), warnSongs);
+      if (songs.length > 0) {
+        topics.push({
+          dir: d.name, name: d.name.normalize('NFC'), kind: 'youtube', images: songs,
+          ...config, levels: CLIP_SECONDS, points: CLIP_POINTS,
+        });
+      }
+      continue;
+    }
     for (const file of files) {
       if (file === config.cover) continue;
       const answers = parseFileName(file);

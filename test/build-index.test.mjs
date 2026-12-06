@@ -153,3 +153,40 @@ test('quiz.json counts keep at most four presets', () => {
   assert.deepEqual(byName(index, '딱맞음').counts, [5, 10, 15, 20]);
   assert.equal(warnings.filter((w) => w.startsWith('딱맞음/')).length, 0);
 });
+
+test('a songs.txt folder becomes a youtube topic with fixed clip levels', () => {
+  const root = makeTopics({ 노래: {
+    'songs.txt': '﻿# 광고\r\nA,에이 | _Ag9J8cBADQ\r\nB | x55nuYHo4D0 | 3\r\n',
+    'quiz.json': '{ "counts": [3, 5], "levels": [4, 0], "points": [10, 1], "cover": "x.png" }',
+    'x.png': '',
+    '고양이.jpg': '',
+  } });
+  const { index } = buildIndex(root);
+  const t = byName(index, '노래');
+  assert.equal(t.kind, 'youtube');
+  assert.deepEqual(t.levels, [0.5, 1, 2, 4, 8, 16]);
+  assert.deepEqual(t.points, [100, 80, 60, 40, 20, 10]);
+  assert.deepEqual(t.counts, [3, 5]);
+  assert.equal(t.cover, 'x.png');
+  assert.deepEqual(t.images.map((i) => i.file), ['_Ag9J8cBADQ@0', 'x55nuYHo4D0@3']);
+});
+
+test('bad song lines warn with the folder name; an all-bad songs.txt drops the topic', () => {
+  const root = makeTopics({
+    노래: { 'songs.txt': 'A | _Ag9J8cBADQ\nbroken line\n', '표지.png': '', 'quiz.json': '{"cover":"표지.png"}' },
+    빈노래: { 'songs.txt': '# only comments\n', '표지.png': '', 'quiz.json': '{"cover":"표지.png"}' },
+  });
+  const { index, warnings } = buildIndex(root);
+  assert.equal(byName(index, '노래').images.length, 1);
+  assert.equal(byName(index, '빈노래'), undefined);
+  assert.ok(warnings.some((w) => w.includes('노래/songs.txt') && w.includes('broken line')));
+});
+
+test('a song folder without a cover is a build error like any topic', () => {
+  const { errors } = buildIndex(makeTopics({ 노래: { 'songs.txt': 'A | _Ag9J8cBADQ\n' } }));
+  assert.ok(errors.some((e) => e.startsWith('노래/quiz.json')));
+});
+
+test('image topics carry no kind key', () => {
+  assert.equal('kind' in buildIndex(makeTree()).index.topics[0], false);
+});
