@@ -1,6 +1,6 @@
 import {
   countChoices, parseCount, imageUrl, bestKey, mosaicSize, isCorrect, normalizeAnswer, pickRound,
-  mediaKind, animatedImageType,
+  mediaKind, animatedImageType, youtubeThumbnail,
 } from './lib/quiz.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +11,120 @@ function el(tag, props = {}, ...children) {
 }
 
 export const state = { index: null };
+
+const isTube = (topic) => topic.kind === 'youtube';
+const unitLabel = (topic) => (isTube(topic) ? `노래 ${topic.images.length}곡` : `이미지 ${topic.images.length}장`);
+
+function itemUrl(topic, item) {
+  return item.youtube ? youtubeThumbnail(item.youtube) : imageUrl(topic.dir, item.file);
+}
+
+let youtubeApi = null;
+let player = null;
+const tube = { ready: null, onPlaying: null, clipTimer: 0 };
+
+function loadYouTubeApi() {
+  youtubeApi ??= new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = resolve;
+    const script = el('script', { src: 'https://www.youtube.com/iframe_api' });
+    script.onerror = () => {
+      youtubeApi = null;
+      script.remove();
+      reject(new Error('YouTube API'));
+    };
+    document.head.append(script);
+  });
+  return youtubeApi;
+}
+
+function skipBrokenSong() {
+  if (round?.media?.kind !== 'youtube' || round.revealed) return;
+  round.media.stop();
+  round.items.splice(round.index, 1);
+  loadCurrent();
+}
+
+async function getPlayer() {
+  await loadYouTubeApi();
+  player ??= await new Promise((resolve) => {
+    const p = new YT.Player('yt', {
+      playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0 },
+      events: {
+        onReady: () => resolve(p),
+        onStateChange: (e) => {
+          if (e.data !== YT.PlayerState.PLAYING) return;
+          const done = tube.onPlaying;
+          tube.onPlaying = null;
+          done?.();
+        },
+        onError: skipBrokenSong,
+      },
+    });
+  });
+  return player;
+}
+
+function waitForPlaying(action) {
+  return new Promise((resolve) => {
+    tube.onPlaying = resolve;
+    action();
+  });
+}
+
+async function cueSong(item) {
+  const p = await getPlayer();
+  p.mute();
+  await waitForPlaying(() => p.loadVideoById({ videoId: item.youtube, startSeconds: item.start }));
+  p.pauseVideo();
+  p.seekTo(item.start, true);
+  return p;
+}
+
+function youtubeMedia(item) {
+  const ready = async () => {
+    const p = await tube.ready.catch(() => null);
+    return p && round?.media === media ? p : null;
+  };
+  const media = {
+    kind: 'youtube',
+    start() {
+      tube.ready = cueSong(item);
+      tube.ready.catch(() => {
+        if (round?.media === media) goHome('YouTube를 불러오지 못했습니다.');
+      });
+    },
+    stop() {
+      clearTimeout(tube.clipTimer);
+      tube.onPlaying = null;
+      $('tube').classList.remove('playing', 'revealed');
+      player?.stopVideo();
+    },
+    async play(seconds) {
+      const p = await ready();
+      if (!p || round.revealed) return;
+      clearTimeout(tube.clipTimer);
+      p.seekTo(item.start, true);
+      p.unMute();
+      $('tube').classList.add('playing');
+      await waitForPlaying(() => p.playVideo());
+      tube.clipTimer = setTimeout(() => {
+        p.pauseVideo();
+        $('tube').classList.remove('playing');
+      }, seconds * 1000);
+    },
+    async reveal() {
+      const p = await ready();
+      if (!p) return;
+      clearTimeout(tube.clipTimer);
+      $('tube').classList.remove('playing');
+      $('tube').classList.add('revealed');
+      p.seekTo(item.start, true);
+      p.unMute();
+      p.playVideo();
+    },
+  };
+  return media;
+}
 
 export function show(screenId) {
   for (const id of ['start', 'play', 'result']) $(id).hidden = id !== screenId;
@@ -159,7 +273,7 @@ function renderTopics() {
       thumbnail,
       el('span', { className: 'info' },
         el('span', { className: 'name', textContent: topic.name }),
-        el('span', { className: 'meta', textContent: `이미지 ${topic.images.length}장` })));
+        el('span', { className: 'meta', textContent: unitLabel(topic) })));
     card.addEventListener('click', () => openSetup(topic));
     return card;
   }));
@@ -203,7 +317,7 @@ function openSetup(topic) {
   Object.assign($('setup-value'), { max: total, value: custom });
   $('setup-thumb').replaceChildren(topicThumbnail(topic));
   $('setup-name').textContent = topic.name;
-  $('setup-total').textContent = `이미지 ${total}장`;
+  $('setup-total').textContent = unitLabel(topic);
   $('setup-range').textContent = `직접 입력 (1~${total})`;
   $('setup-counts').replaceChildren(
     ...presets.map(({ count, enabled }) => {
@@ -283,7 +397,7 @@ function lastStep() {
 }
 
 function loadItem(item) {
-  item.promise ??= loadMedia(imageUrl(round.topic.dir, item.file));
+  item.promise ??= item.youtube ? Promise.resolve(youtubeMedia(item)) : loadMedia(itemUrl(round.topic, item));
   return item.promise;
 }
 
@@ -317,7 +431,7 @@ async function loadCurrent() {
   }
   if (round !== r) return;
   if (r.items.length === 0) {
-    goHome('이미지를 불러오지 못했습니다.');
+    goHome(isTube(r.topic) ? '노래를 재생하지 못했습니다.' : '이미지를 불러오지 못했습니다.');
     return;
   }
   if (r.index >= r.items.length) {
@@ -334,16 +448,21 @@ function beginQuestion() {
   round.wrong = [];
   round.revealed = false;
   const { media } = round;
-  const { width: w, height: h } = media;
-  const scale = BOARD_MAX_SIDE / Math.max(w, h);
-  $('board').width = Math.round(w * scale);
-  $('board').height = Math.round(h * scale);
+  const song = media.kind === 'youtube';
+  $('board').hidden = song;
+  $('tube').hidden = !song;
+  if (!song) {
+    const scale = BOARD_MAX_SIDE / Math.max(media.width, media.height);
+    $('board').width = Math.round(media.width * scale);
+    $('board').height = Math.round(media.height * scale);
+  }
   $('guess').value = '';
   showAsk(true);
   renderPlay();
   media.start(() => {
     if (round?.media === media) drawBoard(round.revealed ? 0 : round.topic.levels[round.step]);
   });
+  if (song) media.play(round.topic.levels[0]);
   focusGuess();
 }
 
@@ -360,12 +479,17 @@ function drawBoard(level) {
 
 function renderPlay() {
   const { step, wrong, revealed, topic } = round;
-  const size = drawBoard(revealed ? 0 : topic.levels[step]);
+  const song = isTube(topic);
+  const size = song ? null : drawBoard(revealed ? 0 : topic.levels[step]);
+  const seconds = topic.levels[step];
+  $('listen').textContent = `▶ ${seconds}초 듣기`;
+  $('sharpen').textContent = song ? '더 길게' : '더 선명하게';
   $('play-topic').textContent = `🧩 ${round.topic.name}`;
   $('play-progress').textContent = `${round.index + 1} / ${round.items.length}`;
   $('play-score').textContent = `${round.total}점`;
   $('steps').replaceChildren(...topic.levels.map((_, i) => el('span', { className: revealed || i <= step ? 'on' : '' })));
-  $('play-step').textContent = `${size ? `${size.cols}×${size.rows}` : '원본'} · 오답 ${wrong.length}회`;
+  const stepText = song ? (revealed ? '전체' : `${seconds}초`) : (size ? `${size.cols}×${size.rows}` : '원본');
+  $('play-step').textContent = `${stepText} · 오답 ${wrong.length}회`;
   $('play-worth').textContent = revealed ? '' : `지금 맞히면 +${topic.points[step]}`;
   $('wrong').replaceChildren(...wrong.map((w) => el('span', { textContent: w })));
   $('sharpen').disabled = step === lastStep();
@@ -399,10 +523,11 @@ function reveal(correct) {
     step: correct ? round.step : -1,
     wrong: round.wrong.length,
     points,
-    url: imageUrl(round.topic.dir, item.file),
+    url: itemUrl(round.topic, item),
   });
   round.revealed = true;
   renderPlay();
+  if (round.media.kind === 'youtube') round.media.reveal();
   $('verdict').textContent = correct ? `🎉 정답! +${points}점` : '정답은';
   $('answer').textContent = item.answers[0];
   showAsk(false);
@@ -461,6 +586,7 @@ function mediaThumbnail(url) {
 function stepLabel(step) {
   if (step < 0) return '포기';
   const level = round.topic.levels[step];
+  if (isTube(round.topic)) return `${level}초에서`;
   return level ? `${level}px에서` : '원본에서';
 }
 
@@ -516,9 +642,14 @@ async function init() {
   $('sharpen').addEventListener('click', () => {
     if (round.step < lastStep()) round.step += 1;
     renderPlay();
+    if (round.media.kind === 'youtube') round.media.play(round.topic.levels[round.step]);
     focusGuess();
   });
   $('giveup').addEventListener('click', pressGiveUp);
+  $('listen').addEventListener('click', () => {
+    round.media.play(round.topic.levels[round.step]);
+    focusGuess();
+  });
   $('next').addEventListener('click', nextQuestion);
   $('again').addEventListener('click', () => startRound(round.topic, round.count));
   $('pick').addEventListener('click', () => goHome());
