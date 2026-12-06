@@ -5,6 +5,7 @@ import gifenc from 'gifenc';
 const { GIFEncoder, quantize, applyPalette } = gifenc;
 const OUT = new URL('../datasets/샘플/', import.meta.url);
 const ANIMATED_OUT = new URL('../datasets/움직이는 샘플/', import.meta.url);
+const SONG_OUT = new URL('../datasets/노래 샘플/', import.meta.url);
 const W = 480;
 const H = 360;
 
@@ -85,6 +86,22 @@ function drawAll() {
   });
   canvases['표지.png'] = cover;
   return Object.fromEntries(Object.entries(canvases).map(([file, c]) => [file, c.toDataURL('image/png')]));
+}
+
+function drawSongCover() {
+  const S = 360;
+  const c = Object.assign(document.createElement('canvas'), { width: S, height: S });
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#7c5cff'); grad.addColorStop(1, '#ff7eb6');
+  g.fillStyle = grad; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.ellipse(120, 262, 42, 30, -0.4, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(250, 232, 42, 30, -0.4, 0, Math.PI * 2); g.fill();
+  g.fillRect(148, 92, 16, 170);
+  g.fillRect(278, 62, 16, 170);
+  g.beginPath(); g.moveTo(148, 92); g.lineTo(294, 62); g.lineTo(294, 102); g.lineTo(148, 132); g.closePath(); g.fill();
+  return c.toDataURL('image/png');
 }
 
 function animatedScenes() {
@@ -204,6 +221,9 @@ const animatedCover = await page.evaluate(({ src }) => {
 }, { src: animatedScenes.toString() });
 fs.writeFileSync(new URL('표지.png', ANIMATED_OUT), Buffer.from(animatedCover.split(',')[1], 'base64'));
 console.log('움직이는 샘플/표지.png');
+const songCover = await page.evaluate(drawSongCover);
+fs.writeFileSync(new URL('표지.png', SONG_OUT), Buffer.from(songCover.split(',')[1], 'base64'));
+console.log('노래 샘플/표지.png');
 writeGif('바람개비,pinwheel.gif', await gifFrames(page, 'pinwheel', 24), 50);
 writeGif('시계,clock.gif', await gifFrames(page, 'clock', 30), 100);
 await recordWebm(page, 'ball', 2.4);
