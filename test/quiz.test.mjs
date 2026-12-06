@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS, POINTS, DEFAULT_COUNTS, countChoices, parseCount, parseFileName, isCorrect, mosaicSize, pickRound, imageUrl, bestKey,
-  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail, topicCategory } from '../lib/quiz.mjs';
+  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail, topicCategory, filterTopics } from '../lib/quiz.mjs';
 
 test('parseFileName splits aliases, drops # suffix, trims, and rejects unsupported extensions', () => {
   assert.deepEqual(parseFileName('고양이,냥이, cat.jpg'), ['고양이', '냥이', 'cat']);
@@ -147,4 +147,18 @@ test('parseSongLine takes the start from a t= link parameter when no start is wr
 test('topicCategory names the quiz kind shown before a topic name', () => {
   assert.equal(topicCategory({ name: '동물' }), '픽셀 퀴즈');
   assert.equal(topicCategory({ name: '노래', kind: 'youtube' }), '1초 퀴즈');
+});
+
+test('filterTopics keeps topics of the chosen category whose name contains the query', () => {
+  const topics = [
+    { name: '블루아카이브 메모리얼' },
+    { name: '블루아카이브 OST', kind: 'youtube' },
+    { name: '명조 스플래시 아트' },
+  ];
+  const names = (filter) => filterTopics(topics, filter).map((t) => t.name);
+  assert.deepEqual(names({ category: '', query: '' }), ['블루아카이브 메모리얼', '블루아카이브 OST', '명조 스플래시 아트']);
+  assert.deepEqual(names({ category: '1초 퀴즈', query: '' }), ['블루아카이브 OST']);
+  assert.deepEqual(names({ category: '픽셀 퀴즈', query: '블루 아카이브' }), ['블루아카이브 메모리얼']);
+  assert.deepEqual(names({ category: '', query: 'ost' }), ['블루아카이브 OST']);
+  assert.deepEqual(names({ category: '1초 퀴즈', query: '명조' }), []);
 });

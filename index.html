@@ -16,9 +16,13 @@
 
   <main>
     <section id="start">
-      <h1>주제를 고르세요</h1>
+      <div class="filters">
+        <div id="categories" class="seg" role="radiogroup" aria-label="퀴즈 종류"></div>
+        <input id="search" class="search" type="search" placeholder="주제 검색" aria-label="주제 검색" autocomplete="off">
+      </div>
       <p id="start-message" class="message" role="alert" hidden></p>
       <div id="topics" class="grid"></div>
+      <p id="no-topics" class="empty" hidden>맞는 주제가 없습니다.</p>
     </section>
 
     <section id="play" hidden>

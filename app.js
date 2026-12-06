@@ -1,6 +1,6 @@
 import {
   countChoices, parseCount, imageUrl, bestKey, mosaicSize, isCorrect, normalizeAnswer, pickRound,
-  mediaKind, animatedImageType, youtubeThumbnail, topicCategory,
+  mediaKind, animatedImageType, youtubeThumbnail, topicCategory, filterTopics, CATEGORIES,
 } from './lib/quiz.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -320,8 +320,37 @@ function topicThumbnail(topic) {
   return mediaThumbnail(imageUrl(topic.dir, topic.cover));
 }
 
+const topicFilter = { category: '', query: '' };
+
+function renderCategories() {
+  for (const b of $('categories').children) {
+    b.setAttribute('aria-checked', String(b.dataset.category === topicFilter.category));
+  }
+}
+
+function initTopicFilter() {
+  $('categories').replaceChildren(...['', ...CATEGORIES].map((category) => {
+    const button = el('button', { type: 'button', textContent: category || '전체' });
+    button.setAttribute('role', 'radio');
+    button.dataset.category = category;
+    button.addEventListener('click', () => {
+      topicFilter.category = category;
+      renderCategories();
+      renderTopics();
+    });
+    return button;
+  }));
+  renderCategories();
+  $('search').addEventListener('input', () => {
+    topicFilter.query = $('search').value;
+    renderTopics();
+  });
+}
+
 function renderTopics() {
-  $('topics').replaceChildren(...state.index.topics.map((topic) => {
+  const topics = filterTopics(state.index.topics, topicFilter);
+  $('no-topics').hidden = topics.length > 0;
+  $('topics').replaceChildren(...topics.map((topic) => {
     const thumbnail = topicThumbnail(topic);
     thumbnail.setAttribute('aria-hidden', 'true');
     const card = el('button', { type: 'button', className: 'topic' },
@@ -717,6 +746,7 @@ async function init() {
     showStartMessage('목록 파일이 없습니다. make run 또는 node scripts/build-index.mjs를 실행하세요.');
     return;
   }
+  initTopicFilter();
   renderTopics();
 }
 
