@@ -116,7 +116,28 @@ pixel-quiz와 같은 "단계적으로 공개하고 일찍 맞히면 고득점" �
 - 광고는 감지할 수 없습니다. YouTube Premium으로 로그인한 사람에게는 퍼간 영상에서도 광고가 나오지 않는다고 알려져 있지만, 확인하지 않았습니다.
 - iOS Safari는 사용자 동작 없이 소리를 내지 않을 수 있습니다. 이때는 가림막 버튼으로 재생합니다.
 
+## 샘플 데이터셋
+
+저장소는 GitHub에 공개되어 있으므로, 블루 아카이브 OST 목록은 커밋하지 않습니다 (사용자 결정). 대신 저작권이 만료된 클래식 곡으로 `datasets/노래 샘플/songs.txt`를 만듭니다.
+
+- 영상은 모두 "Royalty Free Classical Music"을 표방하는 ClassicalsDE 채널에서 골랐습니다. 2026-12-06에 7곡 모두 퍼간 플레이어에서 재생되는 것을 확인했습니다. 광고 여부는 확인하지 못했습니다.
+- 정답은 한국어 곡명을 대표로 두고, 원어와 영어 이름을 별칭으로 둡니다.
+
+```
+# 광고가 붙지 않는 영상만 넣으세요. 광고가 나오면 구간 재생 타이밍이 깨집니다.
+# 형식: 정답,별칭 | YouTube 영상 ID 또는 링크 | 시작 초(생략하면 0)
+엘리제를 위하여,Für Elise,Fur Elise | https://www.youtube.com/watch?v=G--jZw1sEMA
+캐논,파헬벨의 캐논,Canon in D | https://www.youtube.com/watch?v=nCk6jAF-frk
+G선상의 아리아,Air on the G String | https://www.youtube.com/watch?v=wtXy4FITFs4
+아이네 클라이네 나흐트무지크,작은 밤의 음악,Eine kleine Nachtmusik | https://www.youtube.com/watch?v=4WJYhWi8PbM
+터키 행진곡,Rondo alla Turca,Turkish March | https://www.youtube.com/watch?v=JnXlsFPyg0s
+월광 소나타,월광,Moonlight Sonata | https://www.youtube.com/watch?v=nKx950u3dTw
+작은 백조들의 춤,Dance of the Little Swans | https://www.youtube.com/watch?v=_0C4BWv35d4
+```
+
 ## 구현자에게 맡기는 부분
+
+- 샘플 곡마다 영상 앞의 무음이나 제목 화면이 있는지 확인하고, 있으면 시작 초를 적을 것
 
 - 가림막과 재생 중 표시의 스타일
 - `check-songs`의 출력 형식
