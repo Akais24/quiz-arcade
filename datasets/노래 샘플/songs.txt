@@ -1,0 +1,9 @@
+# 광고가 붙지 않는 영상만 넣으세요. 광고가 나오면 구간 재생 타이밍이 깨집니다.
+# 형식: 정답,별칭 | YouTube 영상 ID 또는 링크 | 시작 초(생략하면 0)
+엘리제를 위하여,Für Elise,Fur Elise | https://www.youtube.com/watch?v=G--jZw1sEMA
+캐논,파헬벨의 캐논,Canon in D | https://www.youtube.com/watch?v=nCk6jAF-frk
+G선상의 아리아,Air on the G String | https://www.youtube.com/watch?v=wtXy4FITFs4
+아이네 클라이네 나흐트무지크,작은 밤의 음악,Eine kleine Nachtmusik | https://www.youtube.com/watch?v=4WJYhWi8PbM
+터키 행진곡,Rondo alla Turca,Turkish March | https://www.youtube.com/watch?v=JnXlsFPyg0s
+월광 소나타,월광,Moonlight Sonata | https://www.youtube.com/watch?v=nKx950u3dTw
+작은 백조들의 춤,Dance of the Little Swans | https://www.youtube.com/watch?v=_0C4BWv35d4
