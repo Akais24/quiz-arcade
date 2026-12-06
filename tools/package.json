@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "samples": "node sample-images.mjs",
-    "readme-images": "node readme-images.mjs"
+    "readme-images": "node readme-images.mjs",
+    "check-songs": "node check-songs.mjs"
   },
   "devDependencies": {
     "gifenc": "^1.0.3",
