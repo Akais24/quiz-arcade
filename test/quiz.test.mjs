@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS, POINTS, DEFAULT_COUNTS, countChoices, parseCount, parseFileName, isCorrect, mosaicSize, pickRound, imageUrl, bestKey,
-  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail, topicCategory, filterTopics } from '../lib/quiz.mjs';
+  mediaKind, animatedImageType, parseSongLine, youtubeThumbnail, topicCategory, filterTopics, youtubeWatchUrl } from '../lib/quiz.mjs';
 
 test('parseFileName splits aliases, drops # suffix, trims, and rejects unsupported extensions', () => {
   assert.deepEqual(parseFileName('고양이,냥이, cat.jpg'), ['고양이', '냥이', 'cat']);
@@ -161,4 +161,9 @@ test('filterTopics keeps topics of the chosen category whose name contains the q
   assert.deepEqual(names({ category: '픽셀 퀴즈', query: '블루 아카이브' }), ['블루아카이브 메모리얼']);
   assert.deepEqual(names({ category: '', query: 'ost' }), ['블루아카이브 OST']);
   assert.deepEqual(names({ category: '1초 퀴즈', query: '명조' }), []);
+});
+
+test('youtubeWatchUrl links the song at its start second', () => {
+  assert.equal(youtubeWatchUrl({ youtube: '_Ag9J8cBADQ', start: 0 }), 'https://youtu.be/_Ag9J8cBADQ');
+  assert.equal(youtubeWatchUrl({ youtube: 'x55nuYHo4D0', start: 12.7 }), 'https://youtu.be/x55nuYHo4D0?t=12');
 });
